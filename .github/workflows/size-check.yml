@@ -1,0 +1,21 @@
+name: Image size check
+on:
+  push:
+    branches: [size-check]
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          docker version --format '{{.Server.Version}}'; docker info --format 'driver={{.Driver}}'
+          docker build -q -t slim .
+          sed 's/python:3.11-slim/python:3.11-alpine/; s/useradd --create-home --shell \/usr\/sbin\/nologin appuser/adduser -D -s \/sbin\/nologin appuser/' Dockerfile | sed 's/python:3.11-slim AS/python:3.11-alpine AS/' > Dockerfile.alpine
+          docker build -q -t alpine-variant -f Dockerfile.alpine .
+          git show origin/main:Dockerfile > Dockerfile.old 2>/dev/null || (git fetch -q --depth 1 origin main && git show FETCH_HEAD:Dockerfile > Dockerfile.old)
+          docker build -q -t old -f Dockerfile.old . || true
+          docker pull -q python:3.11-slim
+          docker images --format 'SIZE {{.Repository}}:{{.Tag}} {{.Size}}'
+          for i in slim alpine-variant; do echo "UNPACKED $i $(docker run --rm -u 0 $i du -sxm / | cut -f1)MB"; done

@@ -1,45 +1,30 @@
-# ============================================
-# Dockerize Python App Challenge
-# ============================================
-#
-# YOUR TASK: Create a production-ready Dockerfile
-#
-# Requirements:
-# 1. Use multi-stage build (builder + final stages)
-# 2. Final image must be under 200MB
-# 3. Run as non-root user (security)
-# 4. Include a health check
-# 5. Use python:3.11-slim for the final image
-#
-# Hints:
-# - Stage 1 (builder): Install dependencies
-# - Stage 2 (final): Copy only what's needed
-# - Use --prefix=/install with pip to control where packages go
-# - Create a user with: RUN useradd --create-home appuser
-# - Health check can use Python urllib (curl not in slim image)
-#
-# ============================================
+# Stage 1: install the dependencies.
+FROM python:3.11-slim AS builder
 
-# TODO: Implement your Dockerfile here!
-#
-# Delete everything below and write your own.
-# See README.md for step-by-step hints.
+WORKDIR /build
 
-# This is a BROKEN starter - it works but has problems:
-# - Image is too big (~1GB)
-# - Runs as root (insecure)
-# - No health check
-# - No multi-stage build
+COPY requirements.txt .
+RUN pip install --prefix=/install --no-cache-dir -r requirements.txt
 
-FROM python:3.11
+# Stage 2: copy only what the app needs to run.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-
+COPY --from=builder /install /usr/local
 COPY src/ ./src/
+
+# Run as a user without root privileges.
+RUN useradd --create-home --shell /usr/sbin/nologin appuser
+USER appuser
 
 EXPOSE 5000
 
-CMD ["python", "src/app.py"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+
+# Gunicorn is a production server. Flask's built-in server is for development.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--chdir", "src", "app:app"]

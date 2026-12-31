@@ -1,0 +1,10 @@
+# Keep everything out of the image build except what it needs.
+*
+!requirements.txt
+!src/
+
+# Python cache files and virtual environments
+**/__pycache__
+**/*.pyc
+**/venv
+**/.venv
